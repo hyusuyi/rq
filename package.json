@@ -1,0 +1,36 @@
+{
+  "name": "@hyusuyi/rq",
+  "version": "0.1.2",
+  "description": "hyu",
+  "module": "./es/index",
+  "main": "./lib/index",
+  "types": "./es/index.d.ts",
+  "repository": "https://github.com/hyusuyi/rq.git",
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "dev": "father dev",
+    "build": "sudo father build",
+    "build:deps": "father prebundle",
+    "prepublishOnly": "father doctor && npm run build"
+  },
+  "keywords": ["fetch", "request", "rq", "hyu"],
+  "authors": [
+    "hyu"
+  ],
+  "license": "MIT",
+  "files": [
+    "es",
+    "lib",
+    "fetch.ts"
+  ],
+  "devDependencies": {
+    "father": "^4.6.13",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "@babel/runtime": "^7.28.6",
+    "prettier": "^3.7.4"
+  }
+}
