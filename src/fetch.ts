@@ -54,14 +54,14 @@ export interface HttpClientConfig {
   timeout?: number;
   /** 状态码配置 */
   codes?: {
-    /** 成功状态码列表 */
+    /** 成功状态码列表  对应 onSuccess 回调 */
     success?: readonly (number | string)[];
-    /** 需要登出的状态码列表 */
+    /** 需要登出的状态码列表  对应 onLogout 回调 */
     logout?: readonly (number | string)[];
-    /** 忽略错误的状态码列表 */
+    /** 忽略 onError 回调的状态码列表（仍会抛出错误进入Promise.reject，但不触发 onError） */
     ignoreError?: readonly (number | string)[];
   };
-  /** 错误处理回调 */
+  /** 其它codes错误处理回调  */
   onError?: (error: HttpError) => void | Promise<void>;
   /** 登出回调 */
   onLogout?: (error: HttpError) => void | Promise<void>;
@@ -81,7 +81,7 @@ export interface RequestOptions extends Omit<RequestInit, "body" | "method"> {
   json?: RequestData;
   /** URL 查询参数 */
   params?: Record<string, string | number | boolean | null | undefined>;
-  /** 是否忽略当前请求的错误，不触发 onError */
+  /** 是否忽略 onError 回调（仍会抛出错误，但不触发 onError） */
   ignoreError?: boolean;
   /** 是否返回 data 层数据 */
   returnData?: boolean;
@@ -414,25 +414,23 @@ export class HttpClient {
 
     // 成功响应
     if (successCodes.includes(code)) {
+      // 无论 returnData 如何，成功时都调用 onSuccess
+      onSuccess?.(data);
       if (returnData && data.hasOwnProperty(dataKey)) {
         return data[dataKey ?? DEFAULT_DATA_KEY] as T;
       }
-      onSuccess?.(data);
       return data as T;
     }
 
-    // 忽略错误的状态码
-    if (ignoreError || ignoreErrorCodes.includes(code)) {
-      return data as T;
-    }
-
-    // 登出状态码
-    if (logoutCodes.includes(code)) {
-      throw new HttpError(message || "Unauthorized", code, data);
-    }
-
-    // 其他错误状态码
-    throw new HttpError(message || "Request failed", code, data);
+    // 错误状态码 - 统一标记是否需要忽略 onError 回调
+    const isLogout = logoutCodes.includes(code);
+    const error = new HttpError(
+      message || (isLogout ? "Unauthorized" : "Request failed"),
+      code,
+      data
+    );
+    (error as any)._ignoreErrorCallback = ignoreError || ignoreErrorCodes.includes(code);
+    throw error;
   }
 
   /**
@@ -469,16 +467,21 @@ export class HttpClient {
         ? error
         : new HttpError(error.message || "Unknown error", undefined, error);
 
-    // 不忽略错误时执行回调
-    if (!ignoreError) {
-      // 登出错误
-      const logoutCodes = this.configure.codes?.logout ?? DEFAULT_LOGOUT_CODES;
-      if (httpError.code && logoutCodes.includes(httpError.code)) {
-        const logoutHandler = customOnLogout ?? this.configure.onLogout;
-        logoutHandler?.(httpError);
-      }
+    // 判断是否需要忽略 onError 回调
+    // ignoreError: 请求级别的忽略设置
+    // _ignoreErrorCallback: 响应中 ignoreErrorCodes 匹配时设置的标记
+    const shouldIgnoreErrorCallback =
+      ignoreError || (error as any)?._ignoreErrorCallback === true;
 
-      // 通用错误处理
+    // 登出错误（始终执行，不受 ignoreError 影响）
+    const logoutCodes = this.configure.codes?.logout ?? DEFAULT_LOGOUT_CODES;
+    if (httpError.code && logoutCodes.includes(httpError.code)) {
+      const logoutHandler = customOnLogout ?? this.configure.onLogout;
+      logoutHandler?.(httpError);
+    }
+
+    // 通用错误处理（受 ignoreError 影响）
+    if (!shouldIgnoreErrorCallback) {
       const errorHandler = customOnError ?? this.configure.onError;
       errorHandler?.(httpError);
     }
