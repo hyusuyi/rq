@@ -1,6 +1,6 @@
 {
   "name": "@hyusuyi/rq",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "hyu",
   "module": "./es/index",
   "main": "./lib/index",
